@@ -23,7 +23,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.ummugulsum.aklimdayken.data.AppThemeMode
 import com.ummugulsum.aklimdayken.ui.common.PlaceholderScreen
+import com.ummugulsum.aklimdayken.ui.days.ImportantDaysScreen
 import com.ummugulsum.aklimdayken.ui.home.HomeScreen
+import com.ummugulsum.aklimdayken.ui.shopping.ShoppingScreen
+import com.ummugulsum.aklimdayken.ui.tasks.TasksScreen
 
 /** Alt menüdeki 5 sekme: adres (route), yazı ve ikon. */
 enum class Destination(val route: String, val label: String, val icon: ImageVector) {
@@ -73,15 +76,9 @@ fun AppNavigation(currentTheme: AppThemeMode, onThemeChange: (AppThemeMode) -> U
             composable(Destination.HOME.route) {
                 HomeScreen(currentTheme = currentTheme, onThemeChange = onThemeChange)
             }
-            composable(Destination.TASKS.route) {
-                PlaceholderScreen("✅", "Görevler", "Günlük yapılacaklar listesi Commit 2'de geliyor.")
-            }
-            composable(Destination.SHOPPING.route) {
-                PlaceholderScreen("🛒", "Alışveriş", "Alışveriş listesi Commit 2'de geliyor.")
-            }
-            composable(Destination.DAYS.route) {
-                PlaceholderScreen("📅", "Önemli Günler", "Doğum günleri ve sınavlar Commit 2'de geliyor.")
-            }
+            composable(Destination.TASKS.route) { TasksScreen() }
+            composable(Destination.SHOPPING.route) { ShoppingScreen() }
+            composable(Destination.DAYS.route) { ImportantDaysScreen() }
             composable(Destination.REMINDERS.route) {
                 PlaceholderScreen("🔔", "Hatırlatıcılar", "İlaç saati gibi bildirimler Commit 3'te geliyor.")
             }
