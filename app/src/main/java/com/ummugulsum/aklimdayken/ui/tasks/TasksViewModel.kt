@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.ummugulsum.aklimdayken.AsistanApp
 import com.ummugulsum.aklimdayken.data.local.TaskEntity
+import com.ummugulsum.aklimdayken.data.local.TaskPriority
 import com.ummugulsum.aklimdayken.data.repository.AppRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,17 +60,34 @@ class TasksViewModel(private val repository: AppRepository) : ViewModel() {
     fun setFilter(newFilter: TaskFilter) { filter.value = newFilter }
 
     /** editing null ise yeni görev ekler, değilse mevcut görevi günceller. */
-    fun save(title: String, note: String, editing: TaskEntity?) {
+    fun save(title: String, note: String, priority: TaskPriority, editing: TaskEntity?) {
         val cleanNote = note.trim().ifBlank { null }
         viewModelScope.launch {
             if (editing == null) {
                 repository.addTask(
-                    TaskEntity(title = title.trim(), note = cleanNote, dateEpochDay = selectedDay.value.toEpochDay())
+                    TaskEntity(
+                        title = title.trim(),
+                        note = cleanNote,
+                        dateEpochDay = selectedDay.value.toEpochDay(),
+                        priority = priority.value
+                    )
                 )
             } else {
-                repository.updateTask(editing.copy(title = title.trim(), note = cleanNote))
+                repository.updateTask(editing.copy(title = title.trim(), note = cleanNote, priority = priority.value))
             }
         }
+    }
+
+    /** Görevi bir sonraki güne taşır (bitmemiş olarak). */
+    fun postpone(task: TaskEntity) {
+        viewModelScope.launch {
+            repository.updateTask(task.copy(dateEpochDay = task.dateEpochDay + 1, isDone = false))
+        }
+    }
+
+    /** Ertelemeyi geri al: görevi eski haline döndür. */
+    fun undoPostpone(original: TaskEntity) {
+        viewModelScope.launch { repository.updateTask(original) }
     }
 
     fun toggleDone(task: TaskEntity) {

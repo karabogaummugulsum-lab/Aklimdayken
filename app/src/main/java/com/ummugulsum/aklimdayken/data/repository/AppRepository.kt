@@ -2,9 +2,11 @@ package com.ummugulsum.aklimdayken.data.repository
 
 import com.ummugulsum.aklimdayken.data.local.AppDatabase
 import com.ummugulsum.aklimdayken.data.local.ImportantDayEntity
+import com.ummugulsum.aklimdayken.data.local.MedicationLogEntity
 import com.ummugulsum.aklimdayken.data.local.ReminderEntity
 import com.ummugulsum.aklimdayken.data.local.ShoppingItemEntity
 import com.ummugulsum.aklimdayken.data.local.TaskEntity
+import java.time.LocalDate
 
 /**
  * Repository = ekranlar ile veritabanı arasındaki "aracı".
@@ -16,6 +18,7 @@ class AppRepository(db: AppDatabase) {
     private val shoppingDao = db.shoppingDao()
     private val dayDao = db.importantDayDao()
     private val reminderDao = db.reminderDao()
+    private val medicationDao = db.medicationLogDao()
 
     // Görevler
     fun tasksForDay(day: Long) = taskDao.tasksForDay(day)
@@ -43,4 +46,20 @@ class AppRepository(db: AppDatabase) {
     suspend fun addReminder(reminder: ReminderEntity) = reminderDao.insert(reminder)
     suspend fun updateReminder(reminder: ReminderEntity) = reminderDao.update(reminder)
     suspend fun deleteReminder(reminder: ReminderEntity) = reminderDao.delete(reminder)
+
+    // İlaç takibi
+    fun medicationLogsSince(fromDay: Long) = medicationDao.logsSince(fromDay)
+
+    suspend fun isTakenToday(reminderId: Long): Boolean =
+        medicationDao.countFor(reminderId, LocalDate.now().toEpochDay()) > 0
+
+    /** Bugün için "içtim" kaydı ekler (aynı gün iki kez eklenmez). */
+    suspend fun markTaken(reminderId: Long) {
+        if (!isTakenToday(reminderId)) {
+            medicationDao.insert(MedicationLogEntity(reminderId = reminderId, dateEpochDay = LocalDate.now().toEpochDay()))
+        }
+    }
+
+    suspend fun unmarkTaken(reminderId: Long) =
+        medicationDao.deleteFor(reminderId, LocalDate.now().toEpochDay())
 }

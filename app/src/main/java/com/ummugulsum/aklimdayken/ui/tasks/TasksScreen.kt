@@ -4,6 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
@@ -43,12 +49,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ummugulsum.aklimdayken.data.local.TaskEntity
+import com.ummugulsum.aklimdayken.data.local.TaskPriority
+import com.ummugulsum.aklimdayken.ui.common.CelebrationBanner
 import com.ummugulsum.aklimdayken.ui.common.DaySelector
 import com.ummugulsum.aklimdayken.ui.common.PlaceholderScreen
 import com.ummugulsum.aklimdayken.ui.common.ScreenHeader
@@ -99,6 +108,10 @@ fun TasksScreen(viewModel: TasksViewModel = viewModel(factory = TasksViewModel.F
                     trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                 )
             }
+            CelebrationBanner(
+                visible = state.totalCount > 0 && state.doneCount == state.totalCount,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TaskFilter.entries.forEach { f ->
                     FilterChip(
@@ -125,6 +138,16 @@ fun TasksScreen(viewModel: TasksViewModel = viewModel(factory = TasksViewModel.F
                             task = task,
                             onToggle = { viewModel.toggleDone(task) },
                             onClick = { editingTask = task; showDialog = true },
+                            onPostpone = {
+                                viewModel.postpone(task)
+                                scope.launch {
+                                    val result = snackbarHostState.showSnackbar(
+                                        message = "\"${task.title}\" ertesi güne ertelendi",
+                                        actionLabel = "Geri al"
+                                    )
+                                    if (result == SnackbarResult.ActionPerformed) viewModel.undoPostpone(task)
+                                }
+                            },
                             onDelete = {
                                 viewModel.delete(task)
                                 scope.launch {
@@ -146,8 +169,8 @@ fun TasksScreen(viewModel: TasksViewModel = viewModel(factory = TasksViewModel.F
         TaskDialog(
             initial = editingTask,
             onDismiss = { showDialog = false },
-            onSave = { title, note ->
-                viewModel.save(title, note, editingTask)
+            onSave = { title, note, priority ->
+                viewModel.save(title, note, priority, editingTask)
                 showDialog = false
             }
         )
@@ -159,8 +182,10 @@ private fun TaskCard(
     task: TaskEntity,
     onToggle: () -> Unit,
     onClick: () -> Unit,
+    onPostpone: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val priority = TaskPriority.from(task.priority)
     val extra = LocalExtraColors.current
     Card(
         onClick = onClick,
@@ -181,14 +206,33 @@ private fun TaskCard(
                 colors = CheckboxDefaults.colors(checkedColor = extra.success)
             )
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    task.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    textDecoration = if (task.isDone) TextDecoration.LineThrough else TextDecoration.None,
-                    color = if (task.isDone) MaterialTheme.colorScheme.onSurfaceVariant
-                    else MaterialTheme.colorScheme.onSurface
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Öncelik noktası: kırmızı = acil, sarı = normal, yeşil = sonra
+                    Box(
+                        Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(if (task.isDone) MaterialTheme.colorScheme.outlineVariant else priorityColor(priority))
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    if (priority == TaskPriority.HIGH && !task.isDone) {
+                        Text(
+                            "ACİL",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = priorityColor(priority)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(
+                        task.title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        textDecoration = if (task.isDone) TextDecoration.LineThrough else TextDecoration.None,
+                        color = if (task.isDone) MaterialTheme.colorScheme.onSurfaceVariant
+                        else MaterialTheme.colorScheme.onSurface
+                    )
+                }
                 task.note?.let {
                     Text(
                         it,
@@ -196,6 +240,15 @@ private fun TaskCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (!task.isDone) {
+                IconButton(onClick = onPostpone) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = "Ertesi güne ertele",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -214,10 +267,12 @@ private fun TaskCard(
 private fun TaskDialog(
     initial: TaskEntity?,
     onDismiss: () -> Unit,
-    onSave: (title: String, note: String) -> Unit
+    onSave: (title: String, note: String, priority: TaskPriority) -> Unit
 ) {
+    val extra = LocalExtraColors.current
     var title by remember { mutableStateOf(initial?.title ?: "") }
     var note by remember { mutableStateOf(initial?.note ?: "") }
+    var priority by remember { mutableStateOf(initial?.let { TaskPriority.from(it.priority) } ?: TaskPriority.NORMAL) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -237,11 +292,30 @@ private fun TaskDialog(
                     label = { Text("Not (isteğe bağlı)") },
                     modifier = Modifier.fillMaxWidth()
                 )
+                Text("Öncelik", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Acil en solda olsun
+                    TaskPriority.entries.reversed().forEach { p ->
+                        FilterChip(
+                            selected = priority == p,
+                            onClick = { priority = p },
+                            label = { Text(if (extra.useEmoji) "${p.emoji} ${p.label}" else p.label) }
+                        )
+                    }
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(title, note) }, enabled = title.isNotBlank()) { Text("Kaydet") }
+            TextButton(onClick = { onSave(title, note, priority) }, enabled = title.isNotBlank()) { Text("Kaydet") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Vazgeç") } }
     )
+}
+
+/** Öncelik renkleri: iki temada da okunaklı tonlar. */
+@Composable
+private fun priorityColor(priority: TaskPriority): Color = when (priority) {
+    TaskPriority.HIGH -> Color(0xFFE5484D)
+    TaskPriority.NORMAL -> Color(0xFFF2A93B)
+    TaskPriority.LOW -> LocalExtraColors.current.success
 }

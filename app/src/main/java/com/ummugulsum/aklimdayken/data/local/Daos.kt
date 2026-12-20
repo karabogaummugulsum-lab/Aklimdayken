@@ -12,7 +12,8 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface TaskDao {
-    @Query("SELECT * FROM tasks WHERE dateEpochDay = :day ORDER BY isDone ASC, createdAt DESC")
+    // Önce bitmemişler, onların içinde önce acil olanlar, sonra en yeniler
+    @Query("SELECT * FROM tasks WHERE dateEpochDay = :day ORDER BY isDone ASC, priority DESC, createdAt DESC")
     fun tasksForDay(day: Long): Flow<List<TaskEntity>>
 
     @Insert suspend fun insert(task: TaskEntity): Long
@@ -58,4 +59,19 @@ interface ReminderDao {
     @Insert suspend fun insert(reminder: ReminderEntity): Long
     @Update suspend fun update(reminder: ReminderEntity)
     @Delete suspend fun delete(reminder: ReminderEntity)
+}
+
+@Dao
+interface MedicationLogDao {
+    /** Son X günün "içtim" kayıtları (ekrandaki 7 günlük noktalar için). */
+    @Query("SELECT * FROM medication_logs WHERE dateEpochDay >= :fromDay")
+    fun logsSince(fromDay: Long): Flow<List<MedicationLogEntity>>
+
+    @Query("SELECT COUNT(*) FROM medication_logs WHERE reminderId = :reminderId AND dateEpochDay = :day")
+    suspend fun countFor(reminderId: Long, day: Long): Int
+
+    @Insert suspend fun insert(log: MedicationLogEntity): Long
+
+    @Query("DELETE FROM medication_logs WHERE reminderId = :reminderId AND dateEpochDay = :day")
+    suspend fun deleteFor(reminderId: Long, day: Long)
 }
